@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>دوامي</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#14233b">
+<link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#dfe6ee;--card:#fff;--ink:#14233b;--mute:#566580;--line:#c3cddb;--in:#0b6e4f;--out:#a8322a;--btn:#fff;box-sizing:border-box;padding-top:env(safe-area-inset-top,0);padding-bottom:env(safe-area-inset-bottom,0)}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#0f1826;--card:#18263b;--ink:#eaf0f8;--mute:#9fb0c9;--line:#30425e;--in:#4fd1a5;--out:#ff8d82;--btn:#0f1826}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#0f1826;--card:#18263b;--ink:#eaf0f8;--mute:#9fb0c9;--line:#30425e;--in:#4fd1a5;--out:#ff8d82;--btn:#0f1826}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:Tajawal,Tahoma,sans-serif;font-size:17px}
+main{max-width:460px;margin:auto;padding:14px}
+section{background:var(--card);border-radius:6px;padding:16px;margin-bottom:12px}
+h2{font-size:1.1rem;margin:0 0 10px}
+#clock{font-size:4rem;font-weight:800;text-align:center;line-height:1.1;font-variant-numeric:tabular-nums}
+#date,#today,#status{text-align:center;color:var(--mute);margin:4px 0}
+.row{display:flex;gap:10px;margin-top:10px}
+.row>*{flex:1;min-width:0}
+button,input{font:inherit;border-radius:6px;padding:10px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+button{cursor:pointer;font-weight:500}
+button:disabled{opacity:.45}
+.punch{font-size:1.7rem;font-weight:800;padding:26px 0;border:0;color:var(--btn)}
+#bin{background:var(--in)}#bout{background:var(--out)}
+label{display:block;color:var(--mute);font-size:.9rem}
+label input{width:100%;margin-top:4px}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+td,th{padding:8px 2px;border-bottom:1px solid var(--line);text-align:center}
+#sum td:first-child{text-align:right}#sum td:last-child{text-align:left;font-weight:800}
+#days tr{cursor:pointer}
+.warn{color:var(--out)}
+</style>
+</head>
+<body>
+<main>
+<section>
+<div id="clock"></div><div id="date"></div>
+<div class="row"><button id="bin" class="punch" disabled>دخول</button><button id="bout" class="punch" disabled>خروج</button></div>
+<p id="today"></p><p id="status" role="status">جاري تحميل السجل…</p>
+</section>
+<section>
+<h2>تعديل أو إضافة يوم</h2>
+<label>التاريخ<input type="date" id="d"></label>
+<div class="row"><label>دخول<input type="time" id="i"></label><label>خروج<input type="time" id="o"></label></div>
+<div class="row"><button id="save" disabled>حفظ اليوم</button><button id="leave" disabled>إجازة مدفوعة</button><button id="del" disabled>مسح اليوم</button></div>
+</section>
+<section>
+<label>الشهر<input type="month" id="m"></label>
+<table id="sum"></table>
+<table><thead><tr><th>اليوم</th><th>دخول</th><th>خروج</th><th>المدة</th></tr></thead><tbody id="days"></tbody></table>
+<div class="row"><button id="copy">نسخ كشف الشهر</button></div>
+</section>
+<section>
+<div class="row"><label>الراتب الشهري (شيكل)<input type="number" id="sal" inputmode="numeric" placeholder="اكتب راتبك"></label><label>ساعات اليوم<input type="number" id="hrs" step="0.5" value="8"></label></div>
+</section>
+<p><a href="privacy.html" style="color:var(--mute)">سياسة الخصوصية</a></p>
+</main>
+<script>
+const $=id=>document.getElementById(id),p=n=>String(n).padStart(2,'0');
+const ymd=t=>t.getFullYear()+'-'+p(t.getMonth()+1)+'-'+p(t.getDate()),hm=t=>p(t.getHours())+':'+p(t.getMinutes());
+const mins=s=>+s.slice(0,2)*60+ +s.slice(3),dur=m=>(m<0?'-':'')+Math.floor(Math.abs(m)/60)+':'+p(Math.abs(m)%60);
+const dayName=k=>new Date(k+'T12:00').toLocaleDateString('ar-EG',{weekday:'long'});
+let data={},col=null,report='',armed='';
+try{data=JSON.parse(localStorage.getItem('dawam')||'{}')}catch(e){}
+try{const s=JSON.parse(localStorage.getItem('dawamSet'));if(s){$('sal').value=s.sal;$('hrs').value=s.hrs}}catch(e){}
+function say(t,bad){$('status').textContent=t;$('status').className=bad?'warn':''}
+function ready(){['bin','bout','save','leave','del'].forEach(x=>$(x).disabled=false)}
+async function put(k,v){
+ if(v)data[k]=v;else delete data[k];
+ render();
+ try{
+  if(col){const r=col.doc(k);v?await r.set(v):await r.delete()}
+  else localStorage.setItem('dawam',JSON.stringify(data));
+  say('انحفظ يوم '+k);
+ }catch(e){say('ما انحفظ، جرّب كمان مرة.',true)}
+}
+function render(){
+ const t=data[ymd(new Date())]||{};
+ $('today').textContent=t.leave?'اليوم إجازة مدفوعة':'دخول اليوم: '+(t.in||'—')+'  |  خروج: '+(t.out||'—');
+ const day=Math.round((+$('hrs').value||8)*60),rate=(+$('sal').value||0)/30/(day/60);
+ let total=0,count=0,missing=0;const rows=$('days');rows.textContent='';
+ const lines=[];
+ Object.keys(data).filter(k=>k.startsWith($('m').value)).sort().forEach(k=>{
+  const r=data[k];let len=null;
+  if(r.leave){len=day}else if(r.in&&r.out){len=(mins(r.out)-mins(r.in)+1440)%1440}
+  if(len===null)missing++;else{total+=len;count++}
+  const cells=[+k.slice(8)+' '+dayName(k),r.leave?'إجازة':r.in||'—',r.leave?'إجازة':r.out||'—',len===null?'ناقص':dur(len)];
+  const tr=rows.insertRow();cells.forEach(c=>tr.insertCell().textContent=c);
+  if(len===null)tr.className='warn';
+  tr.onclick=()=>{$('d').value=k;fill();$('d').scrollIntoView({block:'center'})};
+  lines.push(k+' | '+cells.slice(1).join(' | '));
+ });
+ if(!count&&!missing){const c=rows.insertRow().insertCell();c.colSpan=4;c.textContent='ما في أيام مسجلة بهالشهر.'}
+ const over=total-count*day;
+ const sum=[['مجموع الساعات',dur(total)],['المطلوب ('+count+' يوم)',dur(count*day)],[over<0?'النقص':'الإضافي',dur(Math.abs(over))],['سعر الساعة',rate.toFixed(2)+' ₪'],[over<0?'قيمة النقص':'مبلغ الإضافي',Math.round(Math.abs(over)/60*rate)+' ₪']];
+ if(missing)sum.push(['أيام ناقصة (مش محسوبة)',missing]);
+ $('sum').textContent='';sum.forEach(a=>{const tr=$('sum').insertRow();a.forEach(c=>tr.insertCell().textContent=c)});
+ report='كشف دوام '+$('m').value+'\n'+lines.join('\n')+'\n'+sum.map(a=>a.join(': ')).join('\n');
+}
+function fill(){const r=data[$('d').value]||{};$('i').value=r.in||'';$('o').value=r.out||''}
+function punch(f){
+ const now=new Date(),k=ymd(now),r={...data[k]};delete r.leave;
+ if(r[f]&&armed!==f){armed=f;say('مسجل من قبل الساعة '+r[f]+'. اكبس كمان مرة للتغيير.',true);return}
+ armed='';r[f]=hm(now);$('m').value=k.slice(0,7);$('d').value=k;put(k,r).then(fill);
+}
+$('bin').onclick=()=>punch('in');$('bout').onclick=()=>punch('out');
+$('save').onclick=()=>{const k=$('d').value,r={};if($('i').value)r.in=$('i').value;if($('o').value)r.out=$('o').value;if(!k||!(r.in||r.out))return say('اختار التاريخ ووقت واحد على الأقل.',true);$('m').value=k.slice(0,7);put(k,r)};
+$('leave').onclick=()=>{const k=$('d').value;if(k){$('m').value=k.slice(0,7);put(k,{leave:true});$('i').value=$('o').value=''}};
+$('del').onclick=()=>{const k=$('d').value;if(!data[k])return;if(armed!=='del'+k){armed='del'+k;return say('اكبس مسح كمان مرة للتأكيد.',true)}armed='';put(k,null).then(fill)};
+$('d').onchange=fill;$('m').onchange=render;
+['sal','hrs'].forEach(x=>$(x).onchange=()=>{try{localStorage.setItem('dawamSet',JSON.stringify({sal:$('sal').value,hrs:$('hrs').value}))}catch(e){}render()});
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText(report);say('انتسخ الكشف.')}catch(e){say('النسخ مش متاح هون، خذ صورة شاشة.',true)}};
+function tick(){const n=new Date();$('clock').textContent=hm(n);$('date').textContent=n.toLocaleDateString('ar-EG',{weekday:'long',day:'numeric',month:'long'})}
+tick();setInterval(tick,5000);
+$('d').value=ymd(new Date());$('m').value=$('d').value.slice(0,7);render();
+ready();fill();say('السجل محفوظ على هاد التلفون.');
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+</script>
+</body>
+</html>
