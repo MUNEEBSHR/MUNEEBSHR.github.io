@@ -32,15 +32,32 @@ td,th{padding:8px 2px;border-bottom:1px solid var(--line);text-align:center}
 #sum td:first-child{text-align:right}#sum td:last-child{text-align:left;font-weight:800}
 #days tr{cursor:pointer}
 .warn{color:var(--out)}
+header{background:#0d47c4;color:#fff;border-bottom:5px solid #ffc21a;padding:14px;text-align:center}
+header #date{color:#fff}
+#bin{background:#0d47c4;color:#fff}#bout{background:#ffc21a;color:#3a2a00}
+section{border-radius:14px}
+.tab{display:none}.tab.on{display:block}
+.cards{display:flex;gap:10px;margin-bottom:12px}
+.cards div{flex:1;background:var(--card);border-radius:14px;padding:12px;text-align:center}
+.cards b{display:block;font-size:1.6rem}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom,0)}
+nav button{flex:1;border:0;border-radius:0;padding:14px}
+nav button.on{color:#fff;background:#0d47c4}
+main{padding-bottom:80px}
 </style>
 </head>
 <body>
+<header><div id="clock"></div><div id="date"></div></header>
 <main>
+<div class="tab on" id="t1">
 <section>
-<div id="clock"></div><div id="date"></div>
 <div class="row"><button id="bin" class="punch" disabled>دخول</button><button id="bout" class="punch" disabled>خروج</button></div>
 <p id="today"></p><p id="status" role="status">جاري تحميل السجل…</p>
 </section>
+<div class="cards"><div>ساعات الشهر<b id="cH">0:00</b></div><div>الإضافي<b id="cO">0:00</b></div></div>
+<div class="cards"><div><span id="cL">مبلغ الإضافي</span><b id="cM">0 ₪</b></div></div>
+</div>
+<div class="tab" id="t2">
 <section>
 <h2>تعديل أو إضافة يوم</h2>
 <label>التاريخ<input type="date" id="d"></label>
@@ -53,11 +70,15 @@ td,th{padding:8px 2px;border-bottom:1px solid var(--line);text-align:center}
 <table><thead><tr><th>اليوم</th><th>دخول</th><th>خروج</th><th>المدة</th></tr></thead><tbody id="days"></tbody></table>
 <div class="row"><button id="copy">نسخ كشف الشهر</button></div>
 </section>
+</div>
+<div class="tab" id="t3">
 <section>
 <div class="row"><label>الراتب الشهري (شيكل)<input type="number" id="sal" inputmode="numeric" placeholder="اكتب راتبك"></label><label>ساعات اليوم<input type="number" id="hrs" step="0.5" value="8"></label></div>
 </section>
 <p><a href="privacy.html" style="color:var(--mute)">سياسة الخصوصية</a></p>
+</div>
 </main>
+<nav><button data-t="t1" class="on">اليوم</button><button data-t="t2">الأيام</button><button data-t="t3">الإعدادات</button></nav>
 <script>
 const $=id=>document.getElementById(id),p=n=>String(n).padStart(2,'0');
 const ymd=t=>t.getFullYear()+'-'+p(t.getMonth()+1)+'-'+p(t.getDate()),hm=t=>p(t.getHours())+':'+p(t.getMinutes());
@@ -90,13 +111,15 @@ function render(){
   const cells=[+k.slice(8)+' '+dayName(k),r.leave?'إجازة':r.in||'—',r.leave?'إجازة':r.out||'—',len===null?'ناقص':dur(len)];
   const tr=rows.insertRow();cells.forEach(c=>tr.insertCell().textContent=c);
   if(len===null)tr.className='warn';
-  tr.onclick=()=>{$('d').value=k;fill();$('d').scrollIntoView({block:'center'})};
+  tr.onclick=()=>{$('d').value=k;fill();tab('t2');$('d').scrollIntoView({block:'center'})};
   lines.push(k+' | '+cells.slice(1).join(' | '));
  });
  if(!count&&!missing){const c=rows.insertRow().insertCell();c.colSpan=4;c.textContent='ما في أيام مسجلة بهالشهر.'}
  const over=total-count*day;
  const sum=[['مجموع الساعات',dur(total)],['المطلوب ('+count+' يوم)',dur(count*day)],[over<0?'النقص':'الإضافي',dur(Math.abs(over))],['سعر الساعة',rate.toFixed(2)+' ₪'],[over<0?'قيمة النقص':'مبلغ الإضافي',Math.round(Math.abs(over)/60*rate)+' ₪']];
  if(missing)sum.push(['أيام ناقصة (مش محسوبة)',missing]);
+ $('cH').textContent=dur(total);$('cO').textContent=dur(over);$('cL').textContent=over<0?'قيمة النقص':'مبلغ الإضافي';
+ $('cM').textContent=+$('sal').value?Math.round(Math.abs(over)/60*rate)+' ₪':'اكتب راتبك بالإعدادات';
  $('sum').textContent='';sum.forEach(a=>{const tr=$('sum').insertRow();a.forEach(c=>tr.insertCell().textContent=c)});
  report='كشف دوام '+$('m').value+'\n'+lines.join('\n')+'\n'+sum.map(a=>a.join(': ')).join('\n');
 }
@@ -113,6 +136,8 @@ $('del').onclick=()=>{const k=$('d').value;if(!data[k])return;if(armed!=='del'+k
 $('d').onchange=fill;$('m').onchange=render;
 ['sal','hrs'].forEach(x=>$(x).onchange=()=>{try{localStorage.setItem('dawamSet',JSON.stringify({sal:$('sal').value,hrs:$('hrs').value}))}catch(e){}render()});
 $('copy').onclick=async()=>{try{await navigator.clipboard.writeText(report);say('انتسخ الكشف.')}catch(e){say('النسخ مش متاح هون، خذ صورة شاشة.',true)}};
+const tab=id=>document.querySelectorAll('.tab,nav button').forEach(e=>e.classList.toggle('on',e.id===id||e.dataset.t===id));
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>tab(b.dataset.t));
 function tick(){const n=new Date();$('clock').textContent=hm(n);$('date').textContent=n.toLocaleDateString('ar-EG',{weekday:'long',day:'numeric',month:'long'})}
 tick();setInterval(tick,5000);
 $('d').value=ymd(new Date());$('m').value=$('d').value.slice(0,7);render();
