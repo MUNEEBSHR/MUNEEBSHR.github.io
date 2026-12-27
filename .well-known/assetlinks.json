@@ -1,0 +1,8 @@
+[{
+      "relation": ["delegate_permission/common.handle_all_urls"],
+      "target": {
+        "namespace": "android_app",
+        "package_name": "io.github.muneebshr.twa",
+        "sha256_cert_fingerprints": ["48:78:16:A8:B7:CF:CD:A5:E8:94:CD:26:A0:38:AC:67:D1:DA:BD:44:2D:6E:E8:03:DF:9B:B1:2F:27:C5:C2:DC"]
+      }
+    }]
