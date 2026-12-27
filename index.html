@@ -45,6 +45,7 @@ nav button{flex:1;border:0;border-radius:0;padding:14px}
 nav button.on{color:#fff;background:#0d47c4}
 main{padding-bottom:80px}
 </style>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 </head>
 <body>
 <header><div id="clock"></div><div id="date"></div></header>
@@ -68,7 +69,7 @@ main{padding-bottom:80px}
 <label>الشهر<input type="month" id="m"></label>
 <table id="sum"></table>
 <table><thead><tr><th>اليوم</th><th>دخول</th><th>خروج</th><th>المدة</th></tr></thead><tbody id="days"></tbody></table>
-<div class="row"><button id="copy">نسخ كشف الشهر</button></div>
+<div class="row"><button id="xl">تنزيل ملف Excel</button><button id="copy">نسخ كشف الشهر</button></div>
 </section>
 </div>
 <div class="tab" id="t3">
@@ -84,7 +85,7 @@ const $=id=>document.getElementById(id),p=n=>String(n).padStart(2,'0');
 const ymd=t=>t.getFullYear()+'-'+p(t.getMonth()+1)+'-'+p(t.getDate()),hm=t=>p(t.getHours())+':'+p(t.getMinutes());
 const mins=s=>+s.slice(0,2)*60+ +s.slice(3),dur=m=>(m<0?'-':'')+Math.floor(Math.abs(m)/60)+':'+p(Math.abs(m)%60);
 const dayName=k=>new Date(k+'T12:00').toLocaleDateString('ar-EG',{weekday:'long'});
-let data={},col=null,report='',armed='';
+let sheet=[],data={},col=null,report='',armed='';
 try{data=JSON.parse(localStorage.getItem('dawam')||'{}')}catch(e){}
 try{const s=JSON.parse(localStorage.getItem('dawamSet'));if(s){$('sal').value=s.sal;$('hrs').value=s.hrs}}catch(e){}
 function say(t,bad){$('status').textContent=t;$('status').className=bad?'warn':''}
@@ -103,7 +104,7 @@ function render(){
  $('today').textContent=t.leave?'اليوم إجازة مدفوعة':'دخول اليوم: '+(t.in||'—')+'  |  خروج: '+(t.out||'—');
  const day=Math.round((+$('hrs').value||8)*60),rate=(+$('sal').value||0)/30/(day/60);
  let total=0,count=0,missing=0;const rows=$('days');rows.textContent='';
- const lines=[];
+ const lines=[];sheet=[['التاريخ','اليوم','وقت الدخول','وقت الخروج','مجموع ساعات العمل','العمل الإضافي']];
  Object.keys(data).filter(k=>k.startsWith($('m').value)).sort().forEach(k=>{
   const r=data[k];let len=null;
   if(r.leave){len=day}else if(r.in&&r.out){len=(mins(r.out)-mins(r.in)+1440)%1440}
@@ -112,10 +113,12 @@ function render(){
   const tr=rows.insertRow();cells.forEach(c=>tr.insertCell().textContent=c);
   if(len===null)tr.className='warn';
   tr.onclick=()=>{$('d').value=k;fill();tab('t2');$('d').scrollIntoView({block:'center'})};
+  sheet.push([k,dayName(k),r.leave?'إجازة':r.in||'',r.leave?'إجازة':r.out||'',len===null?'ناقص':dur(len),len===null?'':dur(len-day)]);
   lines.push(k+' | '+cells.slice(1).join(' | '));
  });
  if(!count&&!missing){const c=rows.insertRow().insertCell();c.colSpan=4;c.textContent='ما في أيام مسجلة بهالشهر.'}
  const over=total-count*day;
+ sheet.push(['المجموع','','','',dur(total),dur(over)]);
  const sum=[['مجموع الساعات',dur(total)],['المطلوب ('+count+' يوم)',dur(count*day)],[over<0?'النقص':'الإضافي',dur(Math.abs(over))],['سعر الساعة',rate.toFixed(2)+' ₪'],[over<0?'قيمة النقص':'مبلغ الإضافي',Math.round(Math.abs(over)/60*rate)+' ₪']];
  if(missing)sum.push(['أيام ناقصة (مش محسوبة)',missing]);
  $('cH').textContent=dur(total);$('cO').textContent=dur(over);$('cL').textContent=over<0?'قيمة النقص':'مبلغ الإضافي';
@@ -138,6 +141,14 @@ $('d').onchange=fill;$('m').onchange=render;
 $('copy').onclick=async()=>{try{await navigator.clipboard.writeText(report);say('انتسخ الكشف.')}catch(e){say('النسخ مش متاح هون، خذ صورة شاشة.',true)}};
 const tab=id=>document.querySelectorAll('.tab,nav button').forEach(e=>e.classList.toggle('on',e.id===id||e.dataset.t===id));
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>tab(b.dataset.t));
+$('xl').onclick=()=>{
+ if(sheet.length<3)return say('ما في أيام مسجلة بهالشهر.',true);
+ if(!window.XLSX)return say('لتنزيل الملف لازم إنترنت. افتح التطبيق من جديد.',true);
+ const ws=XLSX.utils.aoa_to_sheet(sheet),wb=XLSX.utils.book_new();
+ ws['!cols']=[12,10,12,12,18,14].map(wch=>({wch}));
+ XLSX.utils.book_append_sheet(wb,ws,'الدوام');wb.Workbook={Views:[{RTL:true}]};
+ XLSX.writeFile(wb,'dawam-'+$('m').value+'.xlsx');say('نزل ملف Excel.');
+};
 function tick(){const n=new Date();$('clock').textContent=hm(n);$('date').textContent=n.toLocaleDateString('ar-EG',{weekday:'long',day:'numeric',month:'long'})}
 tick();setInterval(tick,5000);
 $('d').value=ymd(new Date());$('m').value=$('d').value.slice(0,7);render();
